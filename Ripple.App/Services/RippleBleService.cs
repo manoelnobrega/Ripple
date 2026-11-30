@@ -201,7 +201,7 @@ public class RippleBleService
         await EnviarComandoAsync("status");
     }
 
-    private void OnDesconectou(object? sender, DeviceErrorEventArgs e)
+    private void OnDesconectou(object? sender, DeviceEventArgs e)
     {
         if (_dispositivo is not null && e.Device.Id == _dispositivo.Id)
             _desconectou.TrySetResult();

@@ -27,7 +27,7 @@ public class ApiClient
     // Na sprint 4, troque pela URL HTTPS da API publicada.
     public static string BaseUrl =>
 #if ANDROID
-        "http://10.0.2.2:5080";
+        "http://192.168.3.191:5080";
 #else
         "http://localhost:5080";
 #endif
