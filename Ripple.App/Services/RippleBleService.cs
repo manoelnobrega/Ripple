@@ -27,6 +27,8 @@ public class RippleBleService
     private readonly object _bufferTrava = new();
 
     private CancellationTokenSource? _cts;
+    private CancellationTokenSource? _pollCts;
+    private readonly SemaphoreSlim _escritaTrava = new(1, 1); // o Android só aceita uma escrita GATT por vez
     private IDevice? _dispositivo;
     private ICharacteristic? _rx;
     private TaskCompletionSource _desconectou = NovoTcs();
@@ -182,7 +184,8 @@ public class RippleBleService
 
         // Sem isso o Android fica com MTU 23 (20 bytes úteis) e os JSON de ~250 bytes da boia chegam truncados.
         // O firmware já aceita até 512 (CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU).
-        await boia.RequestMtuAsync(512);
+        var mtu = await boia.RequestMtuAsync(512);
+        Debug.WriteLine($"[BLE] MTU negociado: {mtu}");
 
         var servico = await boia.GetServiceAsync(NusServico, ct)
                       ?? throw new InvalidOperationException("Serviço NUS não encontrado na boia.");
@@ -199,6 +202,11 @@ public class RippleBleService
 
         // Sincroniza: se a boia já estava em alerta quando conectamos, a tela precisa saber.
         await EnviarComandoAsync("status");
+
+        // Bateria: pede agora e depois a cada 60 s enquanto esta conexão durar.
+        _pollCts?.Cancel();
+        _pollCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        _ = PollBateriaAsync(_pollCts.Token);
     }
 
     private void OnDesconectou(object? sender, DeviceEventArgs e)
@@ -209,6 +217,8 @@ public class RippleBleService
 
     private void LimparConexao()
     {
+        _pollCts?.Cancel();
+        _pollCts = null;
         _rx = null;
         _dispositivo = null;
         lock (_bufferTrava) _buffer.Clear();
@@ -224,6 +234,7 @@ public class RippleBleService
     {
         var rx = _rx;
         if (rx is null || !Conectada) return false;
+        await _escritaTrava.WaitAsync();
         try
         {
             await rx.WriteAsync(Encoding.UTF8.GetBytes(comando)); // o firmware rejeita >= 120 bytes
@@ -234,6 +245,10 @@ public class RippleBleService
             Debug.WriteLine($"[BLE] Falha ao enviar '{comando}': {ex.Message}");
             return false;
         }
+        finally
+        {
+            _escritaTrava.Release();
+        }
     }
 
     // ---------------------------------------------------------------- mensagens (boia -> app)
@@ -241,6 +256,7 @@ public class RippleBleService
     private void OnTxRecebido(object? sender, CharacteristicUpdatedEventArgs e)
     {
         var pedaco = Encoding.UTF8.GetString(e.Characteristic.Value);
+        Debug.WriteLine($"[BLE] RX {pedaco.Length} bytes: {pedaco.TrimEnd()}");
         var linhas = new List<string>();
 
         lock (_bufferTrava)
@@ -271,6 +287,11 @@ public class RippleBleService
             var raiz = doc.RootElement;
             var evento = raiz.TryGetProperty("event", out var ev) ? ev.GetString() : null;
             var estado = raiz.TryGetProperty("state", out var st) ? st.GetString() : null;
+            Debug.WriteLine($"[BLE] evento={evento ?? "-"} estado={estado ?? "-"}");
+
+            // Bateria: resposta do comando "battery" ({"pct":..}) ou do "status" ({"bat_pct":..}).
+            if (evento is null && (raiz.TryGetProperty("pct", out _) || raiz.TryGetProperty("bat_pct", out _)))
+                EnviarBateria(raiz);
 
             switch (evento)
             {
@@ -306,6 +327,40 @@ public class RippleBleService
             Debug.WriteLine($"[BLE] Linha ignorada ({ex.Message}): {linha}");
         }
     }
+
+    // ---------------------------------------------------------------- bateria
+
+    private async Task PollBateriaAsync(CancellationToken ct)
+    {
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                await EnviarComandoAsync("battery");
+                await Task.Delay(TimeSpan.FromSeconds(60), ct);
+            }
+        }
+        catch (OperationCanceledException) { /* conexão encerrada */ }
+    }
+
+    private void EnviarBateria(JsonElement r)
+    {
+        var pct = Numero(r, "pct") ?? Numero(r, "bat_pct");
+        if (pct is null) return;
+
+        // "sensor_ok" só vem no comando "battery"; se não vier, considera que a leitura vale.
+        var sensorOk = !(r.TryGetProperty("sensor_ok", out var so) && so.ValueKind == JsonValueKind.False);
+        var baixa = Booleano(r, "low") || Booleano(r, "bat_low");
+        var critica = Booleano(r, "crit") || Booleano(r, "bat_crit");
+
+        Enviar(new { tipo = "bateria", pct = Math.Round(pct.Value), ok = sensorOk, baixa, critica });
+    }
+
+    private static double? Numero(JsonElement r, string nome) =>
+        r.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.Number ? v.GetDouble() : null;
+
+    private static bool Booleano(JsonElement r, string nome) =>
+        r.TryGetProperty(nome, out var v) && v.ValueKind == JsonValueKind.True;
 
     private async Task RegistrarNaApiComRetryAsync(string tipo)
     {

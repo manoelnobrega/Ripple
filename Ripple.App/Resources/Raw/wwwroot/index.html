@@ -181,7 +181,7 @@ h2.sec{font-size:18px;margin:18px 0 2px}
 
     <div class="pair">
       <div class="tile"><div class="k">Boia</div><div class="v"><span class="dot off" id="boia-dot"></span><span id="boia-status">Offline</span></div></div>
-      <div class="tile"><div class="k">Bateria</div><div class="v">82%</div></div>
+      <div class="tile"><div class="k">Bateria</div><div class="v" id="bat-tile">—</div></div>
     </div>
 
     <button class="btn outline" id="connect" type="button">Conectar com a boia</button>
@@ -199,7 +199,7 @@ h2.sec{font-size:18px;margin:18px 0 2px}
 
     <section class="list" aria-label="Estado da boia">
       <div class="row"><span class="l">Conexão Wi-Fi</span><span class="r">Forte</span></div>
-      <div class="row"><span class="l">Bateria</span><span class="r bat"><span class="bar"><i></i></span>82%</span></div>
+      <div class="row"><span class="l">Bateria</span><span class="r bat"><span class="bar"><i id="bat-bar"></i></span><span id="bat-row">—</span></span></div>
       <div class="row"><span class="l">Sensibilidade</span><span class="r">Média</span></div>
       <div class="row"><span class="l">Última checagem</span><span class="r">há 2 min</span></div>
     </section>
@@ -310,6 +310,16 @@ h2.sec{font-size:18px;margin:18px 0 2px}
   }
   /* Conexão com a boia (BLE): o estado vem do C# em mensagens {tipo:"conexao", estado:...} */
   var estadoBoia = 'desconectada';
+  var bateriaBaixaAvisada = false;
+  /* pct = null mostra "—" (sem conexão ou sem leitura confiável) */
+  function mostrarBateria(pct, baixa) {
+    var texto = pct == null ? '—' : pct + '%';
+    document.getElementById('bat-tile').textContent = texto;
+    document.getElementById('bat-row').textContent = texto;
+    var barra = document.getElementById('bat-bar');
+    barra.style.width = (pct == null ? 0 : Math.max(0, Math.min(100, pct))) + '%';
+    barra.style.background = baixa ? 'var(--alert)' : '';
+  }
   var TEXTOS = {
     desconectada: ['Conectar com a boia', 'Offline'],
     procurando:   ['Procurando a boia... (toque para cancelar)', 'Procurando...'],
@@ -329,6 +339,7 @@ h2.sec{font-size:18px;margin:18px 0 2px}
     document.getElementById('ok-texto').textContent = on
       ? 'Nenhuma queda detectada. A boia está monitorando agora.'
       : 'Conecte com a boia para monitorar a piscina.';
+    if (!on) { mostrarBateria(null, false); bateriaBaixaAvisada = false; }
     if (anterior === 'conectada' && !on) showToast('Conexão com a boia perdida. Procurando...', 4000);
   }
   simBtn.addEventListener('click', function () {
@@ -488,6 +499,16 @@ h2.sec{font-size:18px;margin:18px 0 2px}
     } else if (m.tipo === 'conexao') {
       aplicarEstado(m.estado);
       if (m.estado === 'conectada') showToast('Boia conectada.', 3000);
+    } else if (m.tipo === 'bateria') {
+      mostrarBateria(m.ok ? m.pct : null, m.baixa || m.critica);
+      if (m.ok && m.critica) {
+        showToast('Bateria da boia crítica (' + m.pct + '%). Carregue agora.', 9000);
+      } else if (m.ok && m.baixa && !bateriaBaixaAvisada) {
+        bateriaBaixaAvisada = true;
+        showToast('Bateria da boia baixa (' + m.pct + '%). Carregue em breve.', 8000);
+      } else if (!m.baixa) {
+        bateriaBaixaAvisada = false;
+      }
     } else if (m.tipo === 'bateria_critica') {
       showToast('Bateria da boia crítica: ela vai desligar.', 9000);
     } else if (m.tipo === 'erro_api') {
