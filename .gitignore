@@ -363,3 +363,4 @@ MigrationBackup/
 FodyWeavers.xsd
 /Ripple.Api/firebase-service-account.json
 /Ripple.Api/ripple.db
+/Ripple.App/Services/ApiConfig.Local.cs

@@ -60,6 +60,10 @@
 	</ItemGroup>
 
 	<ItemGroup>
+	  <Compile Remove="Services\ApiConfig.Local.cs" />
+	</ItemGroup>
+
+	<ItemGroup>
 		<PackageReference Include="Microsoft.Maui.Controls" Version="$(MauiVersion)" />
 		<PackageReference Include="Microsoft.Extensions.Logging.Debug" Version="10.0.0" />
 		<PackageReference Include="Plugin.FirebasePushNotifications" Version="3.2.11" />
@@ -72,6 +76,10 @@
 
 	<ItemGroup Condition="$(TargetFramework.Contains('-android'))">
 		<GoogleServicesJson Include="Platforms\Android\Resources\google-services.json" Link="Platforms\Android\Resources\google-services.json" />
+	</ItemGroup>
+
+	<ItemGroup>
+	  <None Include="Services\ApiConfig.Local.cs" />
 	</ItemGroup>
 
 </Project>

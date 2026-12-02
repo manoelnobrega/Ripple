@@ -20,4 +20,9 @@
     </PackageReference>
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- A chave do Firebase nunca deve ir dentro do pacote publicado. -->
+    <Content Remove="firebase-service-account.json" />
+  </ItemGroup>
+
 </Project>

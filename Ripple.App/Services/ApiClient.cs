@@ -17,20 +17,17 @@ public class ApiClient
     {
         _http = new HttpClient
         {
-            BaseAddress = new Uri(BaseUrl),
+            BaseAddress = new Uri(ApiConfig.BaseUrl),
             Timeout = TimeSpan.FromSeconds(10)
         };
+
+        // A API exige esta chave em todas as rotas /api/*.
+        if (!string.IsNullOrEmpty(ApiConfig.ChaveApi))
+            _http.DefaultRequestHeaders.Add("X-Api-Key", ApiConfig.ChaveApi);
     }
 
-    // O emulador Android enxerga o PC em 10.0.2.2 (localhost seria o próprio emulador).
-    // A porta precisa ser a mesma do launchSettings.json da Ripple.Api.
-    // Na sprint 4, troque pela URL HTTPS da API publicada.
-    public static string BaseUrl =>
-#if ANDROID
-        "http://192.168.3.191:5080";
-#else
-        "http://localhost:5080";
-#endif
+    // Endereço e chave ficam em ApiConfig (valores reais em ApiConfig.Local.cs, fora do Git).
+    public static string BaseUrl => ApiConfig.BaseUrl;
 
     /// <summary>GET /api/eventos?periodo=week|month. Devolve o JSON bruto.</summary>
     public Task<string> ObterHistoricoAsync(string periodo) =>
