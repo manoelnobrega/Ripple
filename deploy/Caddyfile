@@ -1,0 +1,5 @@
+# Troque pelo seu subdomínio. O Caddy emite e renova o certificado HTTPS sozinho.
+SEU-SUBDOMINIO.duckdns.org {
+	encode gzip
+	reverse_proxy 127.0.0.1:5080
+}

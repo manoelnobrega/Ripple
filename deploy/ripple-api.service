@@ -1,0 +1,26 @@
+[Unit]
+Description=Ripple API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=ripple
+Group=ripple
+WorkingDirectory=/opt/ripple
+ExecStart=/opt/ripple/Ripple.Api
+Restart=always
+RestartSec=5
+# Chave de acesso, caminho do banco e caminho da chave do Firebase (veja ripple.env.exemplo)
+EnvironmentFile=/etc/ripple/ripple.env
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5080
+Environment=HOME=/var/lib/ripple
+Environment=DOTNET_NOLOGO=1
+# Cria /var/lib/ripple (onde fica o banco) com dono ripple
+StateDirectory=ripple
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
